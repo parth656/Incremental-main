@@ -6,12 +6,11 @@ from fastapi.templating import Jinja2Templates
 from fastapi import HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from LANGRAPH.scripts import run_chatbot
-from LangChain.agent.script import run_tool_agent
-# from deep_learning.script import predict_cnn,predict_tl
+from uploads import save_upload
 
-# ML
-from mainproj.src.audio_generation import AudioGenerator
+# The model modules are imported inside the endpoints that use them. Some of
+# them need an API key or TensorFlow/PyTorch at import time, and importing them
+# here stopped the whole app from starting without all of that.
 from pathlib import Path
 from fastapi import  UploadFile, File , Form
 
@@ -20,11 +19,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 
 # all the upload directory
 UPLOAD_DIR = "uploads"
+UPLOAD_PATH = PROJECT_ROOT / UPLOAD_DIR
 STATIC_DIR = PROJECT_ROOT / "static"
 AUDIO_OUTPUT_DIR = STATIC_DIR / "audio"
 
 AUDIO_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_PATH.mkdir(exist_ok=True)
 ALLOWED_TYPES = ["image/jpeg", "image/png", "image/jpg", "image/webp"]
 
 DETECTION_DIR = PROJECT_ROOT / "mainproj" / "Artifacts"
@@ -37,29 +37,16 @@ import sys
 app = FastAPI()
 
 # serve static files (css, js, images) from "static" folder
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.mount(
     "/detections",
     StaticFiles(directory=str(DETECTION_DIR)),
     name="detections"
 )
-from pathlib import Path
-from fastapi.staticfiles import StaticFiles
-
-
-
-
-app.mount(
-    "/detections",
-    StaticFiles(
-        directory=str(DETECTION_DIR)
-    ),
-    name="detections",
-)
 
 # templates folder (same as flask "templates")
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=str(PROJECT_ROOT / "templates"))
 
 
 # ---------- INPUT SCHEMA (what frontend sends) ----------
@@ -111,32 +98,32 @@ def ml_page(request: Request):
     return templates.TemplateResponse(request, "ml.html")
 
 @app.get("/sarima", response_class=HTMLResponse)
-def ml_page(request: Request):
+def sarima_page(request: Request):
     return templates.TemplateResponse(request, "sarima.html")
 
 @app.get("/arima", response_class=HTMLResponse)
-def ml_page(request: Request):
+def arima_page(request: Request):
     return templates.TemplateResponse(request, "arima.html")
 
 @app.get("/lstm", response_class=HTMLResponse)
-def ml_page(request: Request):
+def lstm_page(request: Request):
     return templates.TemplateResponse(request, "lstm.html")
 
 
 @app.get("/cnn", response_class=HTMLResponse)
-def ml_page(request: Request):
+def cnn_page(request: Request):
     return templates.TemplateResponse(request, "cnn.html")
 
 @app.get("/transfer", response_class=HTMLResponse)
-def ml_page(request: Request):
+def transfer_page(request: Request):
     return templates.TemplateResponse(request, "transfer.html")
 
 @app.get("/imagegen", response_class=HTMLResponse)
-def image_page(request: Request):
+def imagegen_page(request: Request):
     return templates.TemplateResponse(request, "imagegen.html")
 
 @app.get("/langraphchatbot", response_class=HTMLResponse)
-def chatbot_page(request: Request):
+def langgraph_chatbot_page(request: Request):
     return templates.TemplateResponse(request, "langraphchatbot.html")
 
 
@@ -242,21 +229,6 @@ def forecast_sarima(data: ForecastInput):
     }
 
 
-@app.post("/forecast-arima")
-def forecast_arima(data: ForecastInput):
-    from Forecaster.scripts import forecast_sales
-
-    result = forecast_sales(
-        data.product_id,
-        data.days,
-        "arima"
-    )
-
-    return {
-        "method": "arima",
-        "prediction": result
-    }
-
 # ---------- INPUT SCHEMA ----------
 class SentimentInput(BaseModel):
     text: str
@@ -268,17 +240,13 @@ def bert_page(request: Request):
     return templates.TemplateResponse(request, "bert.html")
 
 
-# @app.get("/logistic", response_class=HTMLResponse)
-# def logistic_page(request: Request):
-#     return templates.TemplateResponse(request, "logistic.html")
-
-
 from fastapi.concurrency import run_in_threadpool
-from nlp_sentiment.distil_bert_test import predict
 
 
 @app.post("/sentiment-bert")
 async def sentiment_bert(data: SentimentInput):
+    from nlp_sentiment.distil_bert_test import predict
+
     text = data.text.strip()
 
     if not text:
@@ -296,7 +264,7 @@ async def sentiment_bert(data: SentimentInput):
         )
 
     return {
-        "model": "BERT",
+        "model": "RoBERTa (cardiffnlp/twitter-roberta-base-sentiment-latest)",
         "sentiment": sentiment
     }
 
@@ -315,11 +283,8 @@ async def predict_cnn_endpoint(image: UploadFile = File(...)):
             },
         )
 
-    # 2. save the file into uploads folder
-    file_path = os.path.join(UPLOAD_DIR, image.filename)
-    with open(file_path, "wb") as f:
-        content = await image.read()
-        f.write(content)
+    # 2. save the file into uploads folder under a name we choose
+    file_path = str(await save_upload(image, UPLOAD_PATH))
 
     # 3. run the model
     try:
@@ -355,11 +320,8 @@ async def predict_transfer_endpoint(image: UploadFile = File(...)):
             },
         )
 
-    # 2. save the file into uploads folder
-    file_path = os.path.join(UPLOAD_DIR, image.filename)
-    with open(file_path, "wb") as f:
-        content = await image.read()
-        f.write(content)
+    # 2. save the file into uploads folder under a name we choose
+    file_path = str(await save_upload(image, UPLOAD_PATH))
 
     # 3. run the transfer learning model
     try:
@@ -396,7 +358,7 @@ def generate_image_endpoint(data: ImageInput):
     token = os.getenv("HF_TOKEN")
     generator = ImageGenerator(
         hf_token=token,
-        output_dir="static/generated"
+        output_dir=str(STATIC_DIR / "generated")
     )
 
     try:
@@ -419,6 +381,8 @@ def generate_image_endpoint(data: ImageInput):
 
 @app.post("/chatbot-response")
 def chatbot_response(data: LanggraphChatbotInput):
+    from LANGRAPH.scripts import run_chatbot
+
     question = data.question.strip()
 
     if not question:
@@ -559,6 +523,8 @@ async def langchain_agent_endpoint(
     message: str = Form(...),
     image: UploadFile | None = File(None),
 ):
+    from LangChain.agent.script import run_tool_agent
+
     question = message.strip()
 
     try:
@@ -571,18 +537,7 @@ async def langchain_agent_endpoint(
                     detail="Please upload a valid image",
                 )
 
-            file_path = (
-                PROJECT_ROOT
-                / UPLOAD_DIR
-                / image.filename
-            )
-
-            content = await image.read()
-
-            with open(file_path, "wb") as f:
-                f.write(content)
-
-            image_path = str(file_path)
+            image_path = str(await save_upload(image, UPLOAD_PATH))
 
             question = (
                 f"{question}\n\n"
@@ -654,11 +609,8 @@ async def detect_object_endpoint(image: UploadFile = File(...)):
             },
         )
 
-    # 2. save the file into uploads folder
-    file_path = os.path.join(UPLOAD_DIR, image.filename)
-    with open(file_path, "wb") as f:
-        content = await image.read()
-        f.write(content)
+    # 2. save the file into uploads folder under a name we choose
+    file_path = str(await save_upload(image, UPLOAD_PATH))
 
     # 3. run the detector
     try:

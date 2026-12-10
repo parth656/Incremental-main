@@ -4,3 +4,9 @@
 .data/
 __pycache__/
 venv/
+
+# Files made while the app runs
+uploads/
+static/generated/
+static/audio/
+static/detection/

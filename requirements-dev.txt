@@ -1,0 +1,9 @@
+# Enough to run the tests. The model libraries in requirements.txt are not
+# needed: the tests replace them with stubs.
+fastapi
+uvicorn
+jinja2
+python-multipart
+python-dotenv
+httpx
+pytest

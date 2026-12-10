@@ -2,7 +2,6 @@ import os
 import joblib
 import pandas as pd
 
-from tensorflow.keras.models import load_model
 from ml_tech.src.feature_engineering import FeatureEngineering
 
 
@@ -150,35 +149,5 @@ def svm(user_input):
 
     return prepare_response(
         prediction,
-        metrics
-    )
-
-
-def ann(user_input):
-
-    model = load_model(
-        os.path.join(
-            BASE_DIR,
-            "reports",
-            "ann_model.keras"
-        )
-    )
-
-    prediction = model.predict(
-        preprocess_input(user_input),
-        verbose=0
-    )[0][0]
-
-    pred = 1 if prediction > 0.5 else 0
-
-    metrics = {
-        "accuracy": "N/A",
-        "precision": "N/A",
-        "recall": "N/A",
-        "f1_score": "N/A"
-    }
-
-    return prepare_response(
-        pred,
         metrics
     )

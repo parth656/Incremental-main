@@ -1,13 +1,17 @@
-import os
-import sys
-from pathlib import Path
+from functools import lru_cache
+
 from transformers import pipeline
 
 MODEL_ID = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 
+@lru_cache(maxsize=1)
+def get_classifier():
+    # Build the model once. It used to be rebuilt on every request.
+    return pipeline("sentiment-analysis", model=MODEL_ID, tokenizer=MODEL_ID)
+
+
 def predict(text):
-    clf = pipeline("sentiment-analysis", model=MODEL_ID, tokenizer=MODEL_ID)
-    result = clf(text)
+    result = get_classifier()(text)
     return result[0]["label"].title()
 
 
